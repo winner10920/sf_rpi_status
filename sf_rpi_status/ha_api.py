@@ -1,3 +1,8 @@
+import time
+
+_IPS_CACHE = {}
+_IPS_CACHE_TS = 0.0
+_IPS_CACHE_TTL = 300  # Poll Supervisor once every 5 minutes instead of every second
 
 import os
 
@@ -34,21 +39,31 @@ def set(endpoint, data=None):
     print(r)
 
 def get_ips():
-    ips = {}
-    data = get("network/info")
-    interfaces = data["data"]["interfaces"]
-    for interface in interfaces:
-        name = interface['interface']
-        ip = interface['ipv4']['address']
-        if len(ip) == 0:
-            continue
-        ip = ip[0]
-        if ip == '':
-            continue
-        if "/" in ip:
-            ip = ip.split("/")[0]
-        ips[name] = ip
-    return ips
+    global _IPS_CACHE, _IPS_CACHE_TS
+    now = time.monotonic()
+    if _IPS_CACHE and (now - _IPS_CACHE_TS) < _IPS_CACHE_TTL:
+        return _IPS_CACHE
+
+    try:
+        # Keep your existing Supervisor /network/info request here
+        data = request_supervisor("/network/info")
+        interfaces = data.get("data", {}).get("interfaces", [])
+        ips = {}
+        for iface in interfaces:
+            name = iface.get("interface")
+            ipv4 = iface.get("ipv4", {}).get("address", [])
+            if name and ipv4:
+                ips[name] = ipv4[0].split("/")[0]
+        if ips:
+            _IPS_CACHE = ips
+            _IPS_CACHE_TS = now
+            return ips
+    except Exception:
+        pass
+
+    # Back off even on error so Supervisor isn't hammered
+    _IPS_CACHE_TS = now - (_IPS_CACHE_TTL - 30)
+    return _IPS_CACHE
 
 def get_network_connection_type():
     connection_type_map = {
