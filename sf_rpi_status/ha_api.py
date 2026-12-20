@@ -46,7 +46,7 @@ def get_ips():
 
     try:
         # Keep your existing Supervisor /network/info request here
-        data = request_supervisor("/network/info")
+        data = get("/network/info")
         interfaces = data.get("data", {}).get("interfaces", [])
         ips = {}
         for iface in interfaces:
